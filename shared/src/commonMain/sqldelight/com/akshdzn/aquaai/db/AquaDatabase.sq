@@ -1,0 +1,99 @@
+CREATE TABLE ChatRow (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE MessageRow (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL REFERENCES ChatRow(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE ModelRow (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    size_label TEXT NOT NULL,
+    description TEXT NOT NULL,
+    download_url TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    local_path TEXT,
+    is_recommended INTEGER NOT NULL DEFAULT 0,
+    is_installed INTEGER NOT NULL DEFAULT 0
+);
+
+selectAllChatsWithPreview:
+SELECT
+    c.id,
+    c.title,
+    c.model_id,
+    c.updated_at,
+    COALESCE(m.name, c.model_id) AS model_name,
+    COALESCE(
+        (
+            SELECT msg.content
+            FROM MessageRow msg
+            WHERE msg.chat_id = c.id
+            ORDER BY msg.created_at DESC, msg.id DESC
+            LIMIT 1
+        ),
+        'New conversation'
+    ) AS last_message
+FROM ChatRow c
+LEFT JOIN ModelRow m ON m.id = c.model_id
+ORDER BY c.updated_at DESC, c.id DESC;
+
+selectChatById:
+SELECT * FROM ChatRow WHERE id = ?;
+
+insertChat:
+INSERT INTO ChatRow(title, model_id, updated_at) VALUES (?, ?, ?);
+
+lastInsertRowId:
+SELECT last_insert_rowid();
+
+updateChatMeta:
+UPDATE ChatRow SET title = ?, updated_at = ? WHERE id = ?;
+
+updateChatModel:
+UPDATE ChatRow SET model_id = ?, updated_at = ? WHERE id = ?;
+
+deleteChatById:
+DELETE FROM ChatRow WHERE id = ?;
+
+countChats:
+SELECT COUNT(*) FROM ChatRow;
+
+selectMessagesForChat:
+SELECT * FROM MessageRow WHERE chat_id = ? ORDER BY created_at ASC, id ASC;
+
+insertMessage:
+INSERT INTO MessageRow(chat_id, role, content, created_at) VALUES (?, ?, ?, ?);
+
+selectInstalledModels:
+SELECT * FROM ModelRow WHERE is_installed = 1 ORDER BY name ASC;
+
+selectRecommendedAvailableModels:
+SELECT * FROM ModelRow WHERE is_installed = 0 AND is_recommended = 1 ORDER BY name ASC;
+
+selectAllModels:
+SELECT * FROM ModelRow;
+
+countModels:
+SELECT COUNT(*) FROM ModelRow;
+
+insertModel:
+INSERT OR IGNORE INTO ModelRow(
+    id, name, size_label, description, download_url, file_name, local_path, is_recommended, is_installed
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+upsertDiscoveredModel:
+INSERT OR REPLACE INTO ModelRow(
+    id, name, size_label, description, download_url, file_name, local_path, is_recommended, is_installed
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateModelInstallState:
+UPDATE ModelRow SET is_installed = ?, local_path = ? WHERE id = ?;
